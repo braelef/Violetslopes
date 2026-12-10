@@ -138,10 +138,25 @@
   .grav b{min-width:44px;text-align:right;font-size:14px}
   .setNote{font-size:11.5px;opacity:.6;text-align:center;margin:6px 0 18px}
   #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:20;background:#12051f;font-size:16px;padding:30px;text-align:center}
+  /* ---- two-player split screen */
+  .pane{position:fixed;left:0;right:0;top:0;bottom:0;transform:translateZ(0);pointer-events:none;z-index:5}
+  #pane2{display:none}
+  body.two #pane1{bottom:50%}
+  body.two #pane2{display:block;top:50%;border-top:2px solid rgba(220,170,255,.55)}
+  body.two .pane .hud,body.two .pane .pops{zoom:.74}
+  body.two .pane .win div{font-size:clamp(34px,7vw,90px)!important}
+  body .pane .win.msg div{font-size:clamp(26px,4.5vw,52px)!important;animation:none}
+  .ptag{display:none;right:22px;bottom:22px;font-family:'Cinzel';font-weight:900;font-size:22px;letter-spacing:.14em;color:#e7c6ff;text-shadow:0 0 14px #b44dff}
+  body.two .ptag{display:block}
+  body.two #touch{display:none!important}
+  .playersSeg{margin:0 auto 6px}
+  .playersSeg button{font-size:13px;padding:9px 14px}
+  .padStatus{font-size:12.5px;opacity:.8;margin:2px 0 14px;min-height:16px}
 </style>
 </head>
 <body>
 <div id="game"></div>
+<div class="pane" id="pane1">
 <div id="flash"></div>
 
 <div class="hud" id="tl">
@@ -172,8 +187,10 @@
   <div id="meterWrap"><div id="meterFill"></div></div>
 </div>
 <div id="whiteout"></div>
-<div id="win"><div>YOU WIN</div></div>
-<div id="popups"></div>
+<div id="win" class="win"><div>YOU WIN</div></div>
+<div id="popups" class="pops"></div>
+<div class="hud ptag" id="ptag">PLAYER 1</div>
+</div>
 
 <div id="touch">
   <div class="tb" data-k="left" style="left:18px;bottom:40px">◀</div>
@@ -191,6 +208,8 @@
     <h1>VIOLET SLOPES</h1>
     <div class="sub">Ride the Violet Flame of Transmutation</div>
     <div class="seg levelSeg" data-set="level"><button data-v="1">Level 1 · Violet Slopes</button><button data-v="2">Level 2 · Ocean Ascent</button><button data-v="3">Level 3 · Cosmic Flight</button></div>
+    <div class="seg playersSeg"><button data-v="1">1 Player</button><button data-v="2">2 Players · split screen</button></div>
+    <div class="padStatus" id="padStatus"></div>
     <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap">
       <button class="go" id="startBtn">BEGIN DESCENT</button>
       <button class="go setOpen" style="background:linear-gradient(135deg,#3a0a6a,#6a2aa8);box-shadow:0 0 18px rgba(140,60,220,.5)">⚙ SETTINGS</button>
@@ -209,6 +228,7 @@
       <div class="ctl-r"><span class="act">Pause<small>then R to start over</small></span><span class="keys"><kbd>P</kbd><kbd>Esc</kbd></span><span class="keys"><kbd>Start</kbd></span></div>
       <div class="ctl-r"><span class="act">Level 3 flight<small>in space</small></span><span class="keys" style="grid-column:span 2">A/D turn · W/S climb &amp; dive · Space loop · Q/E 360 spin · grabs score while held</span></div>
       <div class="ctl-r"><span class="act">Power-ups<small>ride through to collect</small></span><span class="keys" style="grid-column:span 2">🚀 jetpack (hold Jump to fly) · 🥾 gravity boots · 🔥 thrusters to 400 km/h</span></div>
+      <div class="ctl-r"><span class="act">Two players<small>split-screen score battle</small></span><span class="keys" style="grid-column:span 2">Pick 2 Players on the start screen (or press <kbd>Y</kbd> there). Two controllers: one each. One controller: Player 1 uses the keyboard. Highest score at the end wins.</span></div>
       <div class="ctl-r"><span class="act">Camera<small>4 views</small></span><span class="keys"><kbd>C</kbd> or 🎥 button</span><span class="keys"><kbd>R3</kbd> stick click</span></div>
       <div class="ctl-r"><span class="act">Music · sound FX<small>on / off</small></span><span class="keys"><kbd>N</kbd><kbd>M</kbd></span><span class="keys"><kbd>Back</kbd></span></div>
     </div>
@@ -431,10 +451,10 @@ document.getElementById('game').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const HORIZON = new THREE.Color().setRGB(0.26, 0.075, 0.36);
 scene.fog = new THREE.Fog(HORIZON.clone(), 80, 430);
-const camera = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.1, 2600);
+let camera = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.1, 2600); camera.layers.enable(1);
 
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const renderPass = new RenderPass(scene, camera); composer.addPass(renderPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.85, 0.55, 0.82);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -517,22 +537,24 @@ const tGeo = new THREE.PlaneGeometry(TW, TL, SX, SZ); tGeo.rotateX(-Math.PI / 2)
 const tPos = tGeo.attributes.position;
 const tBX = new Float32Array(tPos.count), tBZ = new Float32Array(tPos.count);
 for (let i = 0; i < tPos.count; i++) { tBX[i] = tPos.getX(i); tBZ[i] = tPos.getZ(i); }
-const tCol = new Float32Array(tPos.count * 3);
-tGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
-const terrain = new THREE.Mesh(tGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.0 }));
-terrain.frustumCulled = false;
-scene.add(terrain);
-let terrCZ = null;
+function makeSurface(geo0, layer, mat) {
+  const geo = geo0.clone(), col = new Float32Array(geo.attributes.position.count * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.layers.set(layer); scene.add(mesh);
+  return { mesh, geo, pos: geo.attributes.position, col, cz: null };
+}
+const terrs = [1, 2].map(l => makeSurface(tGeo, l, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.0 })));
+let terr = terrs[0];
 const OW = 520, OL = 700, OSX = 104, OSZ = 140, OCELL = 5;
 const oGeo = new THREE.PlaneGeometry(OW, OL, OSX, OSZ); oGeo.rotateX(-Math.PI / 2);
-const oPos = oGeo.attributes.position, oBX = new Float32Array(oPos.count), oBZ = new Float32Array(oPos.count), oCol = new Float32Array(oPos.count * 3);
+const oPos = oGeo.attributes.position, oBX = new Float32Array(oPos.count), oBZ = new Float32Array(oPos.count);
 for (let i = 0; i < oPos.count; i++) { oBX[i] = oPos.getX(i); oBZ[i] = oPos.getZ(i); }
-oGeo.setAttribute('color', new THREE.BufferAttribute(oCol, 3));
-const ocean = new THREE.Mesh(oGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.08 }));
-ocean.frustumCulled = false; ocean.visible = false; scene.add(ocean);
+const ocns = [1, 2].map(l => { const o = makeSurface(oGeo, l, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.08 })); o.mesh.visible = false; return o; });
+let ocn = ocns[0];
 function updateOcean() {
   const cx0 = Math.round(P.x / OCELL) * OCELL, cz0 = Math.round((P.z - 250) / OCELL) * OCELL;
-  ocean.position.set(cx0, 0, cz0);
+  const oPos = ocn.pos, oCol = ocn.col, oGeo = ocn.geo;
+  ocn.mesh.position.set(cx0, 0, cz0);
   for (let i = 0; i < oPos.count; i++) {
     const x = oBX[i] + cx0, z = oBZ[i] + cz0, h = oceanH(x, z), A = oceanAmp(z) * 1.45 + oceanBig(z) * 0.9;
     oPos.setY(i, h);
@@ -544,8 +566,9 @@ function updateOcean() {
 }
 function updateTerrain(pz) {
   const cz = Math.round((pz - 195) / CELL) * CELL;
-  if (cz === terrCZ) return;
-  terrCZ = cz; terrain.position.z = cz;
+  if (cz === terr.cz) return;
+  const tPos = terr.pos, tCol = terr.col, tGeo = terr.geo;
+  terr.cz = cz; terr.mesh.position.z = cz;
   for (let i = 0; i < tPos.count; i++) {
     const u = tBX[i], z = tBZ[i] + cz, x = u + cxAt(z);
     tPos.setX(i, x); tPos.setY(i, baseH(x, z));
@@ -678,7 +701,7 @@ function makeHoop(x, y, z, R, big, a = 0) {
   const spin = new THREE.Group(); grp.add(spin);
   for (let i = 0; i < 8; i++) { const g = new THREE.Mesh(gemGeo, m1); const a = i / 8 * TAU; g.position.set(Math.cos(a) * R * 1.12, Math.sin(a) * R * 1.12, 0); g.scale.setScalar(0.5); spin.add(g); }
   scene.add(grp);
-  const h = { x, y, z, R, big, mesh: grp, spin, mats: [m1, m2], passed: false, fade: 0, nx: Math.sin(a), nz: -Math.cos(a), rx: Math.cos(a), rz: Math.sin(a) }; hoops.push(h); return h;
+  const h = { x, y, z, R, big, mesh: grp, spin, mats: [m1, m2], passed: false, pb: 0, fade: 0, nx: Math.sin(a), nz: -Math.cos(a), rx: Math.cos(a), rz: Math.sin(a) }; hoops.push(h); return h;
 }
 
 const orbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.9, 3.6) });
@@ -701,18 +724,18 @@ function makePad(x, z, w, len) {
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const px = p.getX(i) + x, pz = p.getZ(i) + z; p.setXYZ(i, px, baseH(px, pz) + 0.07, pz); }
   const m = new THREE.Mesh(g, padMat); scene.add(m);
-  const o = { x, z, w, len, mesh: m, used: false }; pads.push(o); return o;
+  const o = { x, z, w, len, mesh: m, ub: 0 }; pads.push(o); return o;
 }
 
 // ---------------------------------------------------------------- course generation
 const LANES = [-12, 0, 12];
-let nextSeg = -40, segIndex = 0, laneBlock = [0, 0, 0];
+let nextSeg = -40, segIndex = 0, laneBlock = [0, 0, 0], spawnX = 0;
 const killObj = obj => { scene.remove(obj); obj.traverse(c => { if (c.geometry && !c.geometry.userData.shared) c.geometry.dispose(); if (c.material && c.material.userData && c.material.userData.own) c.material.dispose(); }); };
 function spawnOceanSegment(z0) {
   segIndex++;
   if (segIndex < 2) return;
   const A = oceanAmp(z0), r = rng();
-  const ax = clamp(P.x, -100, 100);
+  const ax = clamp(spawnX, -100, 100);
   if (r < 0.38) { const x0 = ax + srand(-30, 30); for (let i = 0; i < 6; i++) makeOrb(x0 + Math.sin(i * 0.5) * 5, 0, z0 - 6 - i * 8); }
   else if (r < 0.55) { const hx = ax + srand(-25, 25), hz = z0 - srand(10, 45); makeHoop(hx, A * 1.45 + oceanBig(hz) + srand(5, 12), hz, 4.2, true, 0); }
   if (settings.powerups && segIndex > 6 && rng() < 0.22) { const kinds = ['thrust', 'thrust', 'thrust', 'jet']; const px = ax + srand(-25, 25), pz = z0 - srand(10, 45); makePowerup(kinds[Math.floor(rng() * 4)], px, 0, pz); }
@@ -907,11 +930,11 @@ function activatePowerup(type) {
 }
 function endPowerup() { if (!pu) return; popup(PU[pu.type].name + ' wore off', 'minor'); pu = null; syncPowerupHud(true); }
 function syncPowerupHud(force) {
-  const el = $('pu');
+  const el = hid('pu');
   if (!pu) { el.classList.remove('on'); return; }
   el.classList.add('on');
-  if (force) { $('puName').textContent = PU[pu.type].label; el.style.setProperty('--puc', PU[pu.type].css); }
-  $('puFill').style.width = clamp(pu.t / PU[pu.type].dur, 0, 1) * 100 + '%';
+  if (force) { hid('puName').textContent = PU[pu.type].label; el.style.setProperty('--puc', PU[pu.type].css); }
+  hid('puFill').style.width = clamp(pu.t / PU[pu.type].dur, 0, 1) * 100 + '%';
 }
 
 // ---------------------------------------------------------------- finish gate
@@ -1007,7 +1030,7 @@ const PAL_JET = new Float32Array([1.4, 0.9, 0.35, 1.0, 0.35, 0.08, 0.25, 0.05, 0
 const PAL_THR = new Float32Array([0.7, 1.2, 1.4, 0.2, 0.7, 1.0, 0.03, 0.1, 0.25]);
 const PAL_SPRAY = new Float32Array([0.42, 0.55, 0.62, 0.28, 0.42, 0.52, 0.06, 0.12, 0.18]);
 const PAL_CRASH = new Float32Array([1.0, 0.5, 1.2, 0.5, 0.15, 0.8, 0.1, 0.02, 0.2]);
-const firePal = new Float32Array(TIERS[0].pal);
+let firePal = new Float32Array(TIERS[0].pal);
 const boostPal = new Float32Array(9);
 const hsl = new THREE.Color();
 
@@ -1033,7 +1056,7 @@ function updateSnow(dt) {
 }
 
 // ---------------------------------------------------------------- rider
-function makeRider() {
+function makeRider(suitCol = 0x8a3cff, suitEmi = 0x1d0538, scarfCol = [1.6, 0.4, 2.4]) {
   const root = new THREE.Group(), tilt = new THREE.Group(), flipG = new THREE.Group(), lean = new THREE.Group(), body = new THREE.Group();
   root.add(tilt); tilt.add(flipG); flipG.position.y = 0.95; flipG.add(lean); lean.position.y = -0.95; lean.add(body);
   const boardMat = new THREE.MeshStandardMaterial({ color: 0x24093f, roughness: 0.3, metalness: 0.5, emissive: 0x3a0a6a, emissiveIntensity: 0.7 });
@@ -1041,7 +1064,7 @@ function makeRider() {
   for (const s of [-1, 1]) { const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.07, 16, 1, false, 0, Math.PI), boardMat); tip.position.set(0, 0.06, s * 0.8); tip.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2; lean.add(tip); }
   const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.9, 3.4) });
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.05, 1.8), edgeMat); e.position.set(s * 0.285, 0.06, 0); lean.add(e); }
-  const suit = new THREE.MeshStandardMaterial({ color: 0x8a3cff, roughness: 0.55, emissive: 0x1d0538 });
+  const suit = new THREE.MeshStandardMaterial({ color: suitCol, roughness: 0.55, emissive: suitEmi });
   const pants = new THREE.MeshStandardMaterial({ color: 0x2a1650, roughness: 0.8 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xf0cfc0, roughness: 0.7 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xffcc55, metalness: 0.85, roughness: 0.3, emissive: 0x553300 });
@@ -1059,7 +1082,7 @@ function makeRider() {
   const armB = new THREE.Mesh(armGeo, suit); armB.position.set(0, 1.4, 0.25);
   body.add(armF, armB);
   // scarf streamer
-  const scarf = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.9, 1, 6).translate(0, -0.45, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.4, 2.4), side: THREE.DoubleSide }));
+  const scarf = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.9, 1, 6).translate(0, -0.45, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(...scarfCol), side: THREE.DoubleSide }));
   scarf.position.set(-0.05, 1.5, 0); body.add(scarf);
   const halo = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.022, 6, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 2.2, 0.8), transparent: true, opacity: 0 }));
   halo.rotation.x = Math.PI / 2; halo.position.y = 2.0; body.add(halo);
@@ -1075,23 +1098,27 @@ function makeRider() {
   scene.add(root);
   return { root, tilt, flipG, lean, body, board, armF, armB, legF, legB, halo, scarf, aura, auraMat };
 }
-const R = makeRider();
-// put the board parts in their own group so a grab can pull the board up to the hands
-R.boardG = new THREE.Group(); R.lean.add(R.boardG);
-// power-up gear worn by the rider (rider faces +x, so the back is -x; travel is -z)
-R.jet = new THREE.Mesh(puGeo.jet, new THREE.MeshStandardMaterial({ color: 0xc0c4d0, metalness: 0.8, roughness: 0.3, emissive: 0x442200 }));
-R.jet.position.set(-0.36, 1.18, 0); R.jet.scale.setScalar(0.7); R.jet.rotation.y = Math.PI / 2; R.jet.visible = false; R.body.add(R.jet);
-R.boots = new THREE.Group();
-for (const z of [-0.27, 0.27]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.3), puMats.boots); b.position.set(0, 0.24, z); R.boots.add(b); }
-R.boots.visible = false; R.body.add(R.boots);
-R.thr = new THREE.Group();
-for (const y of [0.85, 1.35]) { const t = new THREE.Mesh(puGeo.thrust, new THREE.MeshStandardMaterial({ color: 0x9fe8ff, metalness: 0.7, roughness: 0.3, emissive: 0x0a3344 })); t.scale.setScalar(0.55); t.rotation.y = Math.PI / 2; t.position.set(-0.45, y, 0.35); R.thr.add(t); }
-R.thr.visible = false; R.body.add(R.thr);
-for (const c of [...R.lean.children]) if (c !== R.body && c !== R.boardG) R.boardG.add(c);
+function buildRider(...look) {
+  const R = makeRider(...look);
+  // put the board parts in their own group so a grab can pull the board up to the hands
+  R.boardG = new THREE.Group(); R.lean.add(R.boardG);
+  // power-up gear worn by the rider (rider faces +x, so the back is -x; travel is -z)
+  R.jet = new THREE.Mesh(puGeo.jet, new THREE.MeshStandardMaterial({ color: 0xc0c4d0, metalness: 0.8, roughness: 0.3, emissive: 0x442200 }));
+  R.jet.position.set(-0.36, 1.18, 0); R.jet.scale.setScalar(0.7); R.jet.rotation.y = Math.PI / 2; R.jet.visible = false; R.body.add(R.jet);
+  R.boots = new THREE.Group();
+  for (const z of [-0.27, 0.27]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.3), puMats.boots); b.position.set(0, 0.24, z); R.boots.add(b); }
+  R.boots.visible = false; R.body.add(R.boots);
+  R.thr = new THREE.Group();
+  for (const y of [0.85, 1.35]) { const t = new THREE.Mesh(puGeo.thrust, new THREE.MeshStandardMaterial({ color: 0x9fe8ff, metalness: 0.7, roughness: 0.3, emissive: 0x0a3344 })); t.scale.setScalar(0.55); t.rotation.y = Math.PI / 2; t.position.set(-0.45, y, 0.35); R.thr.add(t); }
+  R.thr.visible = false; R.body.add(R.thr);
+  for (const c of [...R.lean.children]) if (c !== R.body && c !== R.boardG) R.boardG.add(c);
+  return R;
+}
+let R = buildRider();
 
 // ---------------------------------------------------------------- state
 const freshP = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: -14 * SLOPE, vz: -14, heading: 0, grounded: true, airTime: 0, spin: 0, flip: 0, spinVel: 0, flipVel: 0, grab: null, grabTime: 0, grabUsed: null, state: 'ride', crashT: 0, invuln: 0, switch: false, grind: null, grindT: 0, steer: 0, onRamp: false, tilt: 0, roll: 0, tumble: 0, grindOff: 0, startSwitch: false });
-const P = freshP();
+let P = freshP();
 P.y = baseH(0, 0);
 const MAX_LIVES = 5;
 let infiniteLives = false; try { infiniteLives = localStorage.getItem('violetSlopesInfinite') === '1'; } catch (e) {}
@@ -1101,7 +1128,7 @@ let runTime = 0, finished = false, stageIdx = -1, finishBonus = 0, stats = { tri
 try { bestTime = +localStorage.getItem('violetSlopesBestTime') || 0; } catch (e) {}
 let mode = 'menu', score = 0, best = 0, chainCount = 0, chainPoints = 0, chainTimer = 0, meter = 0, boostT = 0, lastTier = -1, shake = 0, emitAcc = 0, startZ = 0, meterFullShown = false;
 try { best = +localStorage.getItem('violetSlopesBest') || 0; } catch (e) {}
-const camPos = new THREE.Vector3(0, P.y + 5, 12), camDir = new THREE.Vector3(0, 0, -1), camLook = new THREE.Vector3();
+let camPos = new THREE.Vector3(0, P.y + 5, 12), camDir = new THREE.Vector3(0, 0, -1), camLook = new THREE.Vector3();
 
 const mult = () => Math.min(1 + chainCount, 30);
 function tierIndex() { const m = mult(); let t = 0; for (let i = 0; i < TIERS.length; i++) if (m >= TIERS[i].min) t = i; return t; }
@@ -1124,41 +1151,58 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { const k = MAP[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (mode === 'play') togglePause(); });
-// gamepad (standard mapping)
-const padKeys = {}; let padPrev = [], padAxisX = 0, padSeen = false;
+// gamepad (standard mapping) — every connected pad is tracked on its own so two players can each have one
+const gpads = new Map(); let padOrder = [], padCount = -1;
+const NOKEYS = {}, NOSET = new Set();
+let padKeys = NOKEYS, padPressed = NOSET, padAxisX = 0, padIdx = -1, kbOn = true, inputOff = false;
 const PAD_BTN = { 0: 'jump', 2: 'indy', 1: 'melon', 4: ['method', 'carveL'], 5: ['indy', 'carveR'], 3: 'boost', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 7: 'up', 6: 'brake' }; // LT / ZL brakes only — it never flips you
 function pollPad() {
-  let gp = null;
-  try { const list = navigator.getGamepads ? navigator.getGamepads() : []; for (const g of list) if (g && g.connected) { gp = g; break; } } catch (e) {}
-  for (const k in padKeys) padKeys[k] = false;
-  padAxisX = 0;
-  if (!gp) return;
-  if (!padSeen) { padSeen = true; popup('Controller connected', 'minor'); }
-  const b = gp.buttons.map(x => x.pressed || x.value > 0.4);
-  for (const i in PAD_BTN) { if (!b[i]) continue; for (const k of [].concat(PAD_BTN[i])) { padKeys[k] = true; if (!padPrev[i]) pressedSet.add(k); } }
-  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-  if (Math.abs(ax) > 0.18) padAxisX = Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
-  if (ay < -0.45) padKeys.up = true;
-  if (ay > 0.45) padKeys.down = true;
-  // Start = start / pause, Back/Select = music
-  if (b[9] && !padPrev[9]) { if (mode === 'menu') startGame(); else if (mode !== 'results') togglePause(); }
-  if (mode === 'paused') {
-    const ctlOpen = !$('pauseCtl').classList.contains('hidden');
-    if (b[3] && !padPrev[3]) showPauseControls(!ctlOpen);
-    if (b[1] && !padPrev[1] && ctlOpen) showPauseControls(false);
+  let list = [];
+  try { list = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(g => g && g.connected); } catch (e) {}
+  padOrder = list.map(g => g.index);
+  if (list.length !== padCount) { if (list.length > padCount && padCount >= 0 && mode !== 'menu') popup('Controller ' + list.length + ' connected', 'minor'); padCount = list.length; syncPadStatus(); }
+  for (const gp of list) {
+    let st = gpads.get(gp.index);
+    if (!st) gpads.set(gp.index, st = { index: gp.index, keys: {}, prev: [], axisX: 0, pressed: new Set() });
+    const keysP = st.keys, prev = st.prev;
+    for (const k in keysP) keysP[k] = false;
+    st.axisX = 0;
+    const b = gp.buttons.map(x => x.pressed || x.value > 0.4);
+    for (const i in PAD_BTN) { if (!b[i]) continue; for (const k of [].concat(PAD_BTN[i])) { keysP[k] = true; if (!prev[i]) st.pressed.add(k); } }
+    const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+    if (Math.abs(ax) > 0.18) st.axisX = Math.sign(ax) * (Math.abs(ax) - 0.18) / 0.82;
+    if (ay < -0.45) keysP.up = true;
+    if (ay > 0.45) keysP.down = true;
+    // Start = start / pause, Back/Select = music (any controller)
+    if (b[9] && !prev[9]) { if (mode === 'menu') startGame(); else if (mode !== 'results') togglePause(); }
+    if (mode === 'paused') {
+      const ctlOpen = !$('pauseCtl').classList.contains('hidden');
+      if (b[3] && !prev[3]) showPauseControls(!ctlOpen);
+      if (b[1] && !prev[1] && ctlOpen) showPauseControls(false);
+    }
+    if (mode === 'menu' && b[3] && !prev[3]) setPlayers(NP === 2 ? 1 : 2);
+    if ((b[11] && !prev[11]) || (b[10] && !prev[10])) cycleCamera();
+    if (b[8] && !prev[8]) { if (mode === 'paused') restartFromPause(); else toggleMusic(); }
+    if (mode === 'menu' && b[0] && !prev[0]) startGame();
+    if (mode === 'results' && (b[0] || b[9]) && !(prev[0] || prev[9])) rideAgain();
+    st.prev = b;
   }
-  if ((b[11] && !padPrev[11]) || (b[10] && !padPrev[10])) cycleCamera();
-  if (b[8] && !padPrev[8]) { if (mode === 'paused') restartFromPause(); else toggleMusic(); }
-  if (mode === 'menu' && b[0] && !padPrev[0]) startGame();
-  if (mode === 'results' && (b[0] || b[9]) && !(padPrev[0] || padPrev[9])) rideAgain();
-  padPrev = b;
 }
+// which controller drives which player: 1 player → the first pad (plus keyboard);
+// 2 players → two pads: one each (P1 may also use the keyboard); one pad: P1 keyboard, P2 the pad
+function padSlotFor(pid) {
+  const n = padOrder.length;
+  if (NP !== 2) return pid === 0 && n ? 0 : -1;
+  if (n >= 2) return pid;
+  if (n === 1) return pid === 1 ? 0 : -1;
+  return -1;
+}
+function padStateFor(pid) { const sl = padSlotFor(pid); return sl < 0 ? null : gpads.get(padOrder[sl]) || null; }
 function rumble(strong, weak, ms) {
-  try { const gp = [...navigator.getGamepads()].find(g => g && g.connected); if (gp && gp.vibrationActuator) gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch (e) {}
+  try { if (padIdx < 0) return; const gp = navigator.getGamepads()[padIdx]; if (gp && gp.vibrationActuator) gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch (e) {}
 }
-addEventListener('gamepadconnected', () => { padSeen = false; });
-const key = k => !!keys[k] || !!touchKeys[k] || !!padKeys[k];
-const pressed = k => pressedSet.has(k);
+const key = k => !inputOff && ((kbOn && (!!keys[k] || !!touchKeys[k])) || !!padKeys[k]);
+const pressed = k => !inputOff && ((kbOn && pressedSet.has(k)) || padPressed.has(k));
 const grabKey = () => key('indy') ? 'Indy' : key('melon') ? 'Melon' : key('method') ? 'Method' : null;
 
 if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
@@ -1341,9 +1385,76 @@ function toggleMusic() {
 
 // ---------------------------------------------------------------- HUD
 const $ = id => document.getElementById(id);
-const elScore = $('score'), elBest = $('best'), elSpeed = $('speed'), elDist = $('dist'), elChain = $('chain'), elTier = $('tierName'), elMult = $('mult'), elCP = $('chainPts'), elBar = $('chainBar'), elMeter = $('meter'), elFill = $('meterFill'), elPop = $('popups'), elFlash = $('flash'), elLimit = $('limit'), elLives = $('lives'), elTime = $('runTime'), elProg = $('progFill'), elStage = $('stageName');
 const fmtTime = t => { const m = Math.floor(t / 60), sec = t - m * 60; return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(1); };
-elBest.textContent = fmt(best);
+// ---- player 2's pane: a copy of the HUD with every id suffixed '2' (its CSS rules are copied too)
+const pane1 = $('pane1'), pane2 = pane1.cloneNode(true);
+pane2.id = 'pane2';
+pane2.querySelectorAll('.sndRow, #camBtn').forEach(e => e.remove());
+const renamed = new Set();
+pane2.querySelectorAll('[id]').forEach(e => { renamed.add(e.id); e.id += '2'; });
+pane1.after(pane2);
+{
+  const reId = sel => sel.replace(/#([\w-]+)/g, (m, id) => renamed.has(id) ? '#' + id + '2' : m);
+  const dup = list => {
+    const add = [];
+    for (const r of [...list.cssRules]) {
+      if (r.cssRules && r.media) dup(r);
+      else if (r.selectorText && /#[\w-]+/.test(r.selectorText) && reId(r.selectorText) !== r.selectorText) add.push(reId(r.selectorText) + '{' + r.style.cssText + '}');
+    }
+    for (const t of add) try { list.insertRule(t, list.cssRules.length); } catch (e) {}
+  };
+  for (const sh of document.styleSheets) try { dup(sh); } catch (e) {}
+}
+$('ptag2').textContent = 'PLAYER 2'; $('ptag2').style.color = '#ffb3da'; $('ptag2').style.textShadow = '0 0 14px #ff4fa8';
+const hudRefs = suf => { const g = id => $(id + suf); return { elScore: g('score'), elBest: g('best'), elSpeed: g('speed'), elDist: g('dist'), elChain: g('chain'), elTier: g('tierName'), elMult: g('mult'), elCP: g('chainPts'), elBar: g('chainBar'), elMeter: g('meter'), elFill: g('meterFill'), elPop: g('popups'), elFlash: g('flash'), elLimit: g('limit'), elLives: g('lives'), elTime: g('runTime'), elProg: g('progFill'), elStage: g('stageName') }; };
+let { elScore, elBest, elSpeed, elDist, elChain, elTier, elMult, elCP, elBar, elMeter, elFill, elPop, elFlash, elLimit, elLives, elTime, elProg, elStage } = hudRefs('');
+let SUF = '', PID = 0, PB = 1, celPos = new THREE.Vector3(), spaceF = 0, glowV = 0, bloomV = 0.6;
+const hid = id => $(id + SUF);
+const showBest = () => { $('best').textContent = $('best2').textContent = fmt(best); };
+showBest();
+
+// ---- players: each one's state lives in a context that is swapped into the globals while it updates
+let NP = 1; try { NP = localStorage.getItem('violetSlopesPlayers') === '2' ? 2 : 1; } catch (e) {}
+const split = () => NP === 2 && mode !== 'menu';
+function saveCtx(c) {
+  Object.assign(c, { P, R, camera, camPos, camDir, camLook, firePal, score, chainCount, chainPoints, chainTimer, meter, boostT, lastTier, shake, emitAcc, startZ, meterFullShown, lives, shownLives, celestialFrozen, asc, runTime, finished, stageIdx, finishBonus, stats, groundT, straightTold, topSpeed, pu,
+    elScore, elBest, elSpeed, elDist, elChain, elTier, elMult, elCP, elBar, elMeter, elFill, elPop, elFlash, elLimit, elLives, elTime, elProg, elStage, SUF, PID, PB, celPos, spaceF, glowV, bloomV, terr, ocn });
+}
+function loadCtx(c) {
+  ({ P, R, camera, camPos, camDir, camLook, firePal, score, chainCount, chainPoints, chainTimer, meter, boostT, lastTier, shake, emitAcc, startZ, meterFullShown, lives, shownLives, celestialFrozen, asc, runTime, finished, stageIdx, finishBonus, stats, groundT, straightTold, topSpeed, pu,
+    elScore, elBest, elSpeed, elDist, elChain, elTier, elMult, elCP, elBar, elMeter, elFill, elPop, elFlash, elLimit, elLives, elTime, elProg, elStage, SUF, PID, PB, celPos, spaceF, glowV, bloomV, terr, ocn } = c);
+  kbOn = PID === 0;
+  const ps = padStateFor(PID);
+  padKeys = ps ? ps.keys : NOKEYS; padPressed = ps ? ps.pressed : NOSET; padAxisX = ps ? ps.axisX : 0; padIdx = ps ? ps.index : -1;
+}
+const PL = [{}, {}];
+let cur = PL[0];
+saveCtx(PL[0]);
+{ // build player 2 from player 1's starting values
+  const c = PL[1]; Object.assign(c, PL[0], hudRefs('2'));
+  c.P = freshP(); c.R = buildRider(0xff4fa8, 0x3a0620, [2.6, 0.5, 1.4]); c.R.root.visible = false;
+  c.camera = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.1, 2600); c.camera.layers.enable(2);
+  c.camPos = camPos.clone(); c.camDir = camDir.clone(); c.camLook = camLook.clone(); c.firePal = new Float32Array(TIERS[0].pal);
+  c.stats = { tricks: 0, crashes: 0, bestCombo: 0 }; c.SUF = '2'; c.PID = 1; c.PB = 2; c.celPos = new THREE.Vector3(); c.terr = terrs[1]; c.ocn = ocns[1];
+}
+function use(c) { if (c === cur) { loadPads(); return; } saveCtx(cur); loadCtx(c); cur = c; }
+function loadPads() { kbOn = PID === 0; const ps = padStateFor(PID); padKeys = ps ? ps.keys : NOKEYS; padPressed = ps ? ps.pressed : NOSET; padAxisX = ps ? ps.axisX : 0; padIdx = ps ? ps.index : -1; }
+const activePlayers = () => split() ? PL : [PL[0]];
+function forPlayers(fn) { const prev = cur; for (const c of PL) { use(c); fn(c); } use(prev); }
+function syncPadStatus() {
+  const n = padOrder.length, el = $('padStatus'); if (!el) return;
+  el.textContent = NP === 2
+    ? (n >= 2 ? '🎮🎮 Player 1: controller 1 (or keyboard) · Player 2: controller 2'
+      : n === 1 ? '⌨️ Player 1: keyboard · 🎮 Player 2: controller — plug in a second controller to give Player 1 one too'
+      : 'Player 2 needs a controller — connect one and press any button on it')
+    : (n ? '🎮 Controller ready · press Y to switch to 2 players' : '');
+  document.querySelectorAll('.playersSeg button').forEach(b => b.classList.toggle('sel', +b.dataset.v === NP));
+}
+function setPlayers(n) {
+  NP = n; try { localStorage.setItem('violetSlopesPlayers', String(n)); } catch (e) {}
+  syncPadStatus();
+}
+document.querySelectorAll('.playersSeg button').forEach(b => b.addEventListener('click', e => { e.currentTarget.blur(); setPlayers(+b.dataset.v); }));
 function popup(text, cls = 'trick', color) {
   const d = document.createElement('div'); d.className = 'pop ' + cls; d.textContent = text;
   if (color) { d.style.color = color; d.style.textShadow = `0 0 12px ${color}, 0 0 30px #7a1fff`; }
@@ -1374,7 +1485,7 @@ function updateHUD() {
   }
   elFill.style.width = meter + '%';
   const full = meter >= 99.9 && boostT <= 0 && P.state === 'ride';
-  elMeter.classList.toggle('full', full); document.body.classList.toggle('meterfull', full);
+  elMeter.classList.toggle('full', full); if (PID === 0) document.body.classList.toggle('meterfull', full);
   const livesKey = infiniteLives ? -2 : lives;
   if (livesKey !== shownLives) { shownLives = livesKey; elLives.innerHTML = infiniteLives ? '<span class="on">✦ ∞</span>' : Array.from({ length: MAX_LIVES }, (_, i) => `<span class="${i < lives ? 'on' : 'off'}">✦</span>`).join(''); }
 }
@@ -1404,7 +1515,7 @@ function bankChain() {
     score += total; stats.bestCombo = Math.max(stats.bestCombo, total);
     popup('+' + fmt(total) + (mult() > 1 ? `  (${fmt(chainPoints)} × ${mult()})` : ''), 'bank');
     tone(523, 0.5, 'triangle', 0.08); tone(784, 0.7, 'sine', 0.08, 0.08);
-    if (score > best) { best = score; elBest.textContent = fmt(best); try { localStorage.setItem('violetSlopesBest', String(best)); } catch (e) {} }
+    if (score > best) { best = score; showBest(); try { localStorage.setItem('violetSlopesBest', String(best)); } catch (e) {} }
   }
   chainCount = 0; chainPoints = 0; chainTimer = 0; lastTier = 0;
 }
@@ -1688,12 +1799,12 @@ function updateRide(dt, steerIn, up, down) {
 function checkObjects(prevX, prevZ) {
   const cy = P.y + 0.9;
   for (const h of hoops) {
-    if (h.passed || Math.abs(h.z - P.z) > 8) continue;
+    if ((h.pb & PB) || Math.abs(h.z - P.z) > 8) continue;
     const s1 = (prevX - h.x) * h.nx + (prevZ - h.z) * h.nz, s2 = (P.x - h.x) * h.nx + (P.z - h.z) * h.nz;
     if (s1 < 0 && s2 >= 0) {
       const d = Math.hypot((P.x - h.x) * h.rx + (P.z - h.z) * h.rz, cy - h.y);
       if (d < h.R - 0.1) {
-        h.passed = true;
+        h.pb |= PB; if (!split() || h.pb === 3) h.passed = true;
         event(h.big ? 650 : 350, h.big ? 'Sky Hoop' : 'Flame Hoop', true);
         meter = Math.min(100, meter + (h.big ? 12 : 6));
         ringBurst(h.x, h.y, h.z, h.R, 70, h.big ? PAL_GOLD : firePal);
@@ -1716,9 +1827,9 @@ function checkObjects(prevX, prevZ) {
     }
   }
   for (const p of pads) {
-    if (p.used || !P.grounded) continue;
+    if ((p.ub & PB) || !P.grounded) continue;
     if (Math.abs(P.z - p.z) < p.len / 2 && Math.abs(P.x - p.x) < p.w / 2) {
-      p.used = true;
+      p.ub |= PB;
       const sp = Math.hypot(P.vx, P.vz) || 1, ns = Math.max(sp, Math.min(sp + 18, capNow() * 1.1));
       P.vx *= ns / sp; P.vz *= ns / sp;
       event(100, 'Violet Surge', false); meter = Math.min(100, meter + 8);
@@ -1887,10 +1998,14 @@ function updateCamera(dt) {
 }
 
 function updateWorld(dt) {
-  while (nextSeg > P.z - (-P.z > STRAIGHT_S - 600 ? 1000 : 460)) { spawnSegment(nextSeg); nextSeg -= 55; }
+  // the course is generated ahead of the leader and cleared behind whoever is last
+  const ps = activePlayers().map(c => c.P), riding = ps.filter(p => p.state === 'ride' || p.state === 'crash'), use2 = riding.length ? riding : ps;
+  let lead = Infinity, tail = -Infinity, sx = 0;
+  for (const p of use2) { lead = Math.min(lead, p.z); tail = Math.max(tail, p.z); sx += p.x; }
+  spawnX = sx / use2.length;
+  while (nextSeg > lead - (-lead > STRAIGHT_S - 600 ? 1000 : 460)) { spawnSegment(nextSeg); nextSeg -= 55; }
   finish.userData.ring.rotation.z += dt * 0.6;
-  cleanup(P.z);
-  if (LEVEL === 2) updateOcean(); else if (LEVEL === 1) updateTerrain(P.z);
+  cleanup(tail);
   for (const h of hoops) {
     h.spin.rotation.z += dt * (h.big ? 1.2 : 0.8);
     if (h.passed && h.fade < 1) { h.fade = Math.min(1, h.fade + dt * 1.2); h.mesh.scale.setScalar(1 + h.fade * 0.7); h.mats[0].opacity = h.mats[1].opacity = 1 - h.fade; if (h.fade >= 1) h.mesh.visible = false; }
@@ -1898,16 +2013,56 @@ function updateWorld(dt) {
   for (const q of powerups) if (!q.taken) { q.model.rotation.y += dt * 2.2; q.ring.rotation.x = time * 1.3; q.ring.rotation.y = time * 0.9; q.mesh.position.y = q.y + Math.sin(time * 2.5 + q.ph) * 0.25; }
   if (LEVEL === 2) { for (const o of orbs) if (!o.taken) o.y = baseH(o.x, o.z) + 1.4; for (const q of powerups) if (!q.taken) q.y = baseH(q.x, q.z) + 2; }
   for (const o of orbs) if (!o.taken) { o.mesh.rotation.y += dt * 3; o.mesh.position.y = o.y + Math.sin(time * 3 + o.ph) * 0.15; }
+  const P = PL[0].P;
   moon.position.set(P.x - 60, P.y + 90, P.z + 40); moon.target.position.set(P.x, P.y, P.z - 30);
-  sky.position.copy(camera.position);
-  if (!celestialFrozen) celestial.position.copy(camera.position);
   const rings = celestial.userData.rings; rings[0].rotation.z += dt * 0.05; rings[1].rotation.z -= dt * 0.03;
   celestial.userData.rays.rotation.z += dt * 0.02;
   skyMat.uniforms.uTime.value = time;
+}
+function updatePlayerWorld(dt) {
+  if (LEVEL === 2) updateOcean(); else if (LEVEL === 1) updateTerrain(P.z);
   const ti = chainCount > 0 ? tierIndex() : 0;
-  skyMat.uniforms.uGlow.value = lerp(skyMat.uniforms.uGlow.value, ti * 0.35 + (boostT > 0 ? 1.5 : 0), ease(1.5, dt));
+  glowV = lerp(glowV, ti * 0.35 + (boostT > 0 ? 1.5 : 0), ease(1.5, dt));
   const spNow = Math.hypot(P.vx, P.vz);
-  bloom.strength = lerp(bloom.strength, (0.6 + ti * 0.04 + (boostT > 0 ? 0.12 : 0)) * (1 - clamp((spNow - 30) / 60, 0, 1) * 0.3), ease(2, dt));
+  bloomV = lerp(bloomV, (0.6 + ti * 0.04 + (boostT > 0 ? 0.12 : 0)) * (1 - clamp((spNow - 30) / 60, 0, 1) * 0.3), ease(2, dt));
+}
+// per view: sky, sun, fog and the particle clear-window follow that player's camera
+function fogFor(f) {
+  const L3 = LEVEL === 3, n0 = L3 ? 200 : 80, f0 = L3 ? 900 : 430;
+  scene.fog.near = n0 + f * 3000; scene.fog.far = f0 + f * 6000; scene.fog.color.copy(HORIZON).multiplyScalar(1 - f);
+}
+function prepView(c, w, h) {
+  const cam = c.camera;
+  renderPass.camera = cam;
+  sky.position.copy(cam.position);
+  celestial.position.copy(c.celestialFrozen ? c.celPos : cam.position);
+  skyMat.uniforms.uGlow.value = c.glowV; bloom.strength = c.bloomV;
+  skyMat.uniforms.uSpace.value = c.spaceF; celestial.userData.stars.material.opacity = LEVEL === 2 ? c.spaceF : 1;
+  fogFor(c.spaceF);
+  pMat.uniforms.uRider.value.set(c.P.x, c.P.y + 1.0, c.P.z);
+  pMat.uniforms.uAspect.value = w / h; pMat.uniforms.uScale.value = h * DPR * 0.8;
+}
+let splitOn = null;
+function layoutViews() {
+  const two = split(), W = innerWidth, H = innerHeight, h = two ? Math.floor(H / 2) : H;
+  document.body.classList.toggle('two', two);
+  renderer.setSize(W, H); composer.setSize(W, h);
+  for (const c of PL) { c.camera.aspect = W / h; c.camera.updateProjectionMatrix(); }
+  splitOn = two;
+}
+function renderViews() {
+  if (split() !== splitOn) layoutViews();
+  const W = innerWidth, H = innerHeight;
+  saveCtx(cur);
+  if (!splitOn) { prepView(PL[0], W, H); composer.render(); return; }
+  const h = Math.floor(H / 2);
+  renderer.setScissorTest(true);
+  PL.forEach((c, i) => {
+    const y = i === 0 ? H - h : 0; // the renderer's origin is bottom-left: player 1 gets the top half
+    renderer.setViewport(0, y, W, h); renderer.setScissor(0, y, W, h);
+    prepView(c, W, h); composer.render();
+  });
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
 }
 
 function updateAudio() {
@@ -1944,7 +2099,7 @@ function updateProgress(dt) {
   let st = 0; STAGES.forEach((q, i) => { if (s / COURSE_L >= q.f) st = i; });
   if (st !== stageIdx) { stageIdx = st; elStage.textContent = STAGES[st].name; popup('Stage ' + (st + 1) + ' · ' + STAGES[st].name, 'tier', '#e7c6ff'); popup('Top speed ' + stageCapKmh(st) + ' km/h', 'minor', '#ffd36a'); if (st === 4) popup('🥾 Gravity boots engaged for the descent', 'minor', '#7fb2ff'); }
   if (stageIdx === 4 && !straightTold && s > STRAIGHT_S - 10) { straightTold = true; popup('Top speed ' + straightKmh() + ' km/h', 'minor', '#ffd36a'); }
-  for (const q of sections) if (!q.told && s > q.s0 - 160 && s < q.s0) { q.told = true; popup(q.type === 'drop' ? '⚠ ' + q.name + ' ahead' : q.name, q.type === 'straight' ? 'tier' : 'minor', q.type === 'drop' ? '#ffb0d0' : '#e7c6ff'); }
+  for (const q of sections) if (!(q.told & PB) && s > q.s0 - 160 && s < q.s0) { q.told |= PB; popup(q.type === 'drop' ? '⚠ ' + q.name + ' ahead' : q.name, q.type === 'straight' ? 'tier' : 'minor', q.type === 'drop' ? '#ffb0d0' : '#e7c6ff'); }
   if (!finished && s >= RAMP_S + RAMP_LEN - 1.2) startAscension();
 }
 function makeFinale() {
@@ -1972,7 +2127,8 @@ function startAscension() {
   if (P.state === 'ascend' || P.state === 'won') return;
   finished = true; bankChain();
   P.state = 'ascend'; P.grind = null; P.grounded = false;
-  celestialFrozen = true;
+  celestialFrozen = true; celPos.copy(camera.position);
+  celestial.position.copy(celPos); celestial.updateMatrixWorld(true);
   const sunW = celestial.userData.sun.getWorldPosition(new THREE.Vector3());
   const p0 = new THREE.Vector3(P.x, P.y, P.z);
   const sp = Math.max(70, Math.hypot(P.vx, P.vz)), fx = P.vx / sp || 0, fz = P.vz / sp || -1;
@@ -1996,33 +2152,66 @@ function updateAscend(dt) {
   camera.lookAt(P.x + P.vx / v * 40, P.y + P.vy / v * 40, P.z + P.vz / v * 40);
   camera.fov = lerp(camera.fov, 92, ease(2, dt)); camera.updateProjectionMatrix();
   if (asc.space) { // the sky drains to black and the stars come out
-    const f = clamp(u * 1.4, 0, 1); skyMat.uniforms.uSpace.value = f; celestial.userData.stars.material.opacity = f;
-    scene.fog.far = 430 + f * 6000; scene.fog.near = 80 + f * 3000; scene.fog.color.copy(HORIZON).multiplyScalar(1 - f);
+    spaceF = clamp(u * 1.4, 0, 1);
   }
-  $('whiteout').style.opacity = u > (asc.space ? 0.9 : 0.82) ? clamp((u - (asc.space ? 0.9 : 0.82)) / (asc.space ? 0.1 : 0.18), 0, 1) : 0;
+  hid('whiteout').style.opacity = u > (asc.space ? 0.9 : 0.82) ? clamp((u - (asc.space ? 0.9 : 0.82)) / (asc.space ? 0.1 : 0.18), 0, 1) : 0;
   if (u >= 1) winGame();
 }
 function winGame() {
   P.state = 'won'; R.root.visible = false;
   const winBonus = 25000 + Math.max(0, Math.round((480 - runTime) * 150)) + (infiniteLives ? 0 : lives * 5000);
   finishBonus = winBonus; score += winBonus;
-  $('win').classList.add('show'); arpeggio(); rumble(1, 1, 1200);
-  setTimeout(() => arpeggio(), 400); setTimeout(() => { $('whiteout').style.opacity = 0; }, 600);
-  setTimeout(() => showResults('win'), 3800);
+  const wEl = hid('win'), wo = hid('whiteout'), rid = runId, me = cur;
+  wEl.classList.remove('msg'); wEl.firstElementChild.textContent = split() ? 'FINISHED!' : 'YOU WIN';
+  wEl.classList.add('show'); arpeggio(); rumble(1, 1, 1200);
+  setTimeout(() => arpeggio(), 400); setTimeout(() => { wo.style.opacity = 0; }, 600);
+  if (split()) setTimeout(() => { if (rid === runId) playerDone(me); }, 3000);
+  else setTimeout(() => { if (rid === runId) showResults('win'); }, 3800);
 }
 function gameOver() {
   finished = true;
-  popup('GAME OVER', 'tier', '#ff9db5'); tone(196, 1.2, 'triangle', 0.1); tone(147, 1.6, 'triangle', 0.1, 0.4);
-  setTimeout(() => showResults('over'), 2200);
+  popup(split() ? 'OUT OF LIVES' : 'GAME OVER', 'tier', '#ff9db5'); tone(196, 1.2, 'triangle', 0.1); tone(147, 1.6, 'triangle', 0.1, 0.4);
+  const rid = runId, me = cur;
+  setTimeout(() => { if (rid !== runId) return; if (split()) playerDone(me); else showResults('over'); }, 2200);
+}
+// two players: when one is done they wait; when both are done, the higher score wins
+function playerDone(c) {
+  if (c.done || mode === 'menu') return;
+  const prev = cur; use(c);
+  bankChain(); c.done = true;
+  const other = PL[1 - PID];
+  const w = hid('win'); w.firstElementChild.textContent = other.done ? '' : 'WAITING FOR PLAYER ' + (2 - PID);
+  w.classList.add('show', 'msg');
+  use(prev);
+  if (PL.every(q => q.done)) { const rid = runId; setTimeout(() => { if (rid === runId) showResults2P(); }, 700); }
+}
+function showResults2P() {
+  forPlayers(() => bankChain());
+  const [a, b] = PL, top = Math.max(a.score, b.score);
+  if (top > best) { best = top; showBest(); try { localStorage.setItem('violetSlopesBest', String(best)); } catch (e) {} }
+  for (const c of PL) { $('win' + c.SUF).classList.remove('show', 'msg'); }
+  const t = $('resTitle');
+  t.textContent = a.score === b.score ? "IT'S A TIE" : 'PLAYER ' + (a.score > b.score ? 1 : 2) + ' WINS';
+  $('resSub').textContent = 'Score battle · ' + ['', 'Violet Slopes', 'Ocean Ascent', 'Cosmic Flight'][LEVEL];
+  const anyWon = PL.some(c => c.P.state === 'won');
+  $('nextBtn').style.display = anyWon && LEVEL < 3 ? '' : 'none'; $('nextBtn').textContent = 'LEVEL ' + (LEVEL + 1) + ' →';
+  const cell = (l, v, col) => `<div><span class="lbl"${col ? ` style="color:${col}"` : ''}>${l}</span><b>${v}</b></div>`;
+  const C1 = '#d9b8ff', C2 = '#ffb3da';
+  const res = c => c.P.state === 'won' ? 'Finished · ' + fmtTime(c.runTime) : 'Out of lives';
+  $('stats').innerHTML = cell('Player 1 score', fmt(a.score), C1) + cell('Player 2 score', fmt(b.score), C2) + cell('Best score', fmt(best))
+    + cell('Player 1', res(a), C1) + cell('Player 2', res(b), C2) + cell('Margin', fmt(Math.abs(a.score - b.score)))
+    + cell('P1 biggest combo', fmt(a.stats.bestCombo), C1) + cell('P2 biggest combo', fmt(b.stats.bestCombo), C2) + cell('Wipeouts', fmt(a.stats.crashes) + ' · ' + fmt(b.stats.crashes));
+  $('againBtn').textContent = 'REMATCH';
+  $('results').classList.remove('hidden'); mode = 'results';
 }
 function showResults(kind) {
   const won = kind === 'win';
   bankChain();
   const newBestScore = score > best, newBestTime = won && (!bestTime || runTime < bestTime);
-  if (newBestScore) { best = score; elBest.textContent = fmt(best); }
+  if (newBestScore) { best = score; showBest(); }
   if (newBestTime) bestTime = runTime;
   try { localStorage.setItem('violetSlopesBest', String(best)); localStorage.setItem('violetSlopesBestTime', String(bestTime)); } catch (e) {}
-  $('win').classList.remove('show');
+  hid('win').classList.remove('show');
   $('resTitle').textContent = won ? 'YOU WIN' : 'GAME OVER';
   $('resSub').textContent = won ? ['', 'You rode the Violet Flame into the sun', 'You surfed all the way into the sun', 'You flew into the Great Central Sun'][LEVEL] : 'Out of lives — the ' + ['', 'mountain', 'sea', 'stars'][LEVEL] + ' await' + (LEVEL === 1 ? 's' : '') + ' your return';
   $('nextBtn').style.display = won && LEVEL < 3 ? '' : 'none'; $('nextBtn').textContent = 'LEVEL ' + (LEVEL + 1) + ' →';
@@ -2041,7 +2230,7 @@ function applyLevel() {
   const L2 = LEVEL === 2, L3 = LEVEL === 3;
   if (typeof syncTrack === 'function') syncTrack();
   applyGravity();
-  terrain.visible = LEVEL === 1; ocean.visible = L2; finish.visible = LEVEL === 1; snow.visible = LEVEL === 1;
+  terrs.forEach(t => t.mesh.visible = LEVEL === 1); ocns.forEach(o => o.mesh.visible = L2); finish.visible = LEVEL === 1; snow.visible = LEVEL === 1 && !split();
   for (const m of celestial.userData.mountains) m.visible = LEVEL === 1;
   if (L2) { HORIZON.setRGB(0.5, 0.72, 0.88); skyMat.uniforms.uMid.value.setRGB(0.16, 0.4, 0.75); skyMat.uniforms.uTop.value.setRGB(0.03, 0.12, 0.4); skyMat.uniforms.uAur.value = 0;
             hemi.color.set(0xcfe8ff); hemi.groundColor.set(0x0a3050); hemi.intensity = 1.6; moon.color.set(0xfff0d8); moon.intensity = 2.3; }
@@ -2051,31 +2240,39 @@ function applyLevel() {
             hemi.color.set(0x9f86ff); hemi.groundColor.set(0x1a0830); hemi.intensity = 1.1; moon.color.set(0xffe6c8); moon.intensity = 1.6; }
   scene.fog.color.copy(HORIZON); scene.fog.near = L3 ? 200 : 80; scene.fog.far = L3 ? 900 : 430;
   skyMat.uniforms.uSpace.value = 0; celestial.userData.stars.material.opacity = L2 ? 0 : 1;
-  $('distLbl').textContent = L2 ? 'km surfed' : L3 ? 'km to the Great Central Sun' : 'm to the finish';
-  $('limitLbl').textContent = L2 ? 'escape velocity' : 'limit';
-  $('whiteout').style.background = '#fff6e0';
+  for (const sf of ['', '2']) { $('distLbl' + sf).textContent = L2 ? 'km surfed' : L3 ? 'km to the Great Central Sun' : 'm to the finish'; $('limitLbl' + sf).textContent = L2 ? 'escape velocity' : 'limit'; $('whiteout' + sf).style.background = '#fff6e0'; }
   document.querySelectorAll('.seg[data-set=level] button').forEach(b => b.classList.toggle('sel', +b.dataset.v === LEVEL));
 }
+let runId = 0;
 function resetRun() {
-  applyLevel(); topSpeed = 0;
-  if (LEVEL === 3) { /* P is re-created below; nothing to do here */ }
-  clearCourse(); pu = null; straightTold = false; syncPowerupHud(true); lives = MAX_LIVES; celestialFrozen = false; asc = null; R.root.visible = true;
-  $('win').classList.remove('show'); $('whiteout').style.opacity = 0; rng = mulberry32(SEED); sections.forEach(q => q.told = false);
-  nextSeg = -40; segIndex = 0; laneBlock = [0, 0, 0]; terrCZ = null;
-  Object.assign(P, freshP()); P.y = LEVEL === 3 ? 0 : baseH(0, 0); if (LEVEL === 3) { P.vz = -25; P.vy = 0; P.grounded = false; }
-  score = 0; chainCount = 0; chainPoints = 0; chainTimer = 0; meter = 0; boostT = 0; lastTier = -1;
-  runTime = 0; finished = false; stageIdx = -1; finishBonus = 0; meterFullShown = false;
-  stats = { tricks: 0, crashes: 0, bestCombo: 0 };
+  runId++;
+  applyLevel();
+  clearCourse(); rng = mulberry32(SEED); sections.forEach(q => q.told = 0);
+  nextSeg = -40; segIndex = 0; laneBlock = [0, 0, 0];
+  const two = split();
+  forPlayers(c => {
+    topSpeed = 0; pu = null; straightTold = false; syncPowerupHud(true); lives = MAX_LIVES; shownLives = -1; celestialFrozen = false; asc = null; spaceF = 0;
+    R.root.visible = PID === 0 || two; c.done = false;
+    hid('win').classList.remove('show', 'msg'); hid('whiteout').style.opacity = 0; terr.cz = null;
+    Object.assign(P, freshP()); P.x = two ? (PID ? 2.5 : -2.5) : 0;
+    P.y = LEVEL === 3 ? 0 : baseH(P.x, 0); if (LEVEL === 3) { P.vz = -25; P.vy = 0; P.grounded = false; }
+    score = 0; chainCount = 0; chainPoints = 0; chainTimer = 0; meter = 0; boostT = 0; lastTier = -1;
+    runTime = 0; finished = false; stageIdx = -1; finishBonus = 0; meterFullShown = false;
+    stats = { tricks: 0, crashes: 0, bestCombo: 0 };
+    camPos.set(P.x, P.y + 4, P.z + 10); camDir.set(0, 0, -1);
+  });
   if (LEVEL === 1) makeFinale();
-  camPos.set(P.x, P.y + 4, P.z + 10); camDir.set(0, 0, -1);
   updateWorld(0);
+  for (const c of activePlayers()) { use(c); updatePlayerWorld(0); }
+  use(PL[0]);
 }
+const goWord = () => forPlayers(() => { if (PID === 0 || split()) popup(['', 'Descend', 'Surf!', 'Fly!'][LEVEL], 'tier', ['', '#e7c6ff', '#8fe3ff', '#d9b8ff'][LEVEL]); });
 function rideAgain() {
   if (mode !== 'results') return;
   $('results').classList.add('hidden');
-  resetRun(); mode = 'play'; startZ = P.z;
+  mode = 'play'; resetRun(); forPlayers(() => { startZ = P.z; });
   restartMusic();
-  popup(['', 'Descend', 'Surf!', 'Fly!'][LEVEL], 'tier', ['', '#e7c6ff', '#8fe3ff', '#d9b8ff'][LEVEL]);
+  goWord();
 }
 $('againBtn').addEventListener('click', rideAgain);
 function setLevel(n) { LEVEL = n; try { localStorage.setItem('violetSlopesLevel', String(n)); } catch (e) {} }
@@ -2094,7 +2291,7 @@ function syncLivesButtons() { document.querySelectorAll('.btnLives').forEach(b =
 document.querySelectorAll('.btnLives').forEach(b => b.addEventListener('click', e => {
   e.currentTarget.blur();
   infiniteLives = !infiniteLives;
-  if (!infiniteLives) lives = Math.max(1, Math.min(lives, MAX_LIVES));
+  forPlayers(() => { if (!infiniteLives && P.state !== 'out') lives = Math.max(1, Math.min(lives, MAX_LIVES)); shownLives = -1; });
   try { localStorage.setItem('violetSlopesInfinite', infiniteLives ? '1' : '0'); } catch (e2) {}
   shownLives = -1; syncLivesButtons();
 }));
@@ -2105,9 +2302,9 @@ function restartFromPause() {
   if (mode !== 'paused') return;
   $('pause').classList.add('hidden');
   if (actx) actx.resume();
-  resetRun(); mode = 'play'; startZ = P.z;
+  mode = 'play'; resetRun(); forPlayers(() => { startZ = P.z; });
   restartMusic();
-  popup('Descend', 'tier', '#e7c6ff');
+  goWord();
 }
 $('restartBtn').addEventListener('click', restartFromPause);
 // ---- settings screen (start screen + pause screen share one design)
@@ -2156,9 +2353,9 @@ $('ctlBack').addEventListener('click', e => { e.currentTarget.blur(); showPauseC
 
 // ---------------------------------------------------------------- main update
 function update(dt) {
-  if (finished) { pressedSet.clear(); for (const k of ['left', 'right', 'up']) { keys[k] = false; padKeys[k] = false; touchKeys[k] = false; } padAxisX = 0; }
+  inputOff = finished; if (finished) padAxisX = 0;
   let steerIn = (key('right') ? 1 : 0) - (key('left') ? 1 : 0);
-  if (padAxisX !== 0) steerIn = clamp(steerIn + padAxisX, -1, 1);
+  if (padAxisX !== 0 && !inputOff) steerIn = clamp(steerIn + padAxisX, -1, 1);
   const up = key('up'), down = key('down');
   if (pressed('boost') && meter >= 99.9 && boostT <= 0 && P.state === 'ride') {
     boostT = BOOST_DUR; popup('I AM the Violet Flame', 'tier', '#ffd6ff'); rumble(0.5, 1, 600); flash('rgba(220,120,255,.55)');
@@ -2209,9 +2406,11 @@ function startGame() {
   initAudio(); initMusic(); if (actx && actx.state === 'suspended') actx.resume();
   if (musicOn) startRecording();
   $('menu').classList.add('hidden');
-  mode = 'play'; startZ = P.z;
-  P.vz = -14; camPos.set(P.x, P.y + 4, P.z + 10);
-  popup(['', 'Descend', 'Surf!', 'Fly!'][LEVEL], 'tier', ['', '#e7c6ff', '#8fe3ff', '#d9b8ff'][LEVEL]);
+  mode = 'play';
+  if (NP === 2) { resetRun(); forPlayers(() => { startZ = P.z; }); }
+  else { startZ = P.z; P.vz = -14; camPos.set(P.x, P.y + 4, P.z + 10); }
+  goWord();
+  if (NP === 2 && padOrder.length === 0) forPlayers(() => { if (PID === 1) popup('Connect a controller for Player 2', 'minor', '#ffd36a'); });
 }
 function togglePause() {
   if (mode === 'play') { mode = 'paused'; showPauseControls(false); $('pause').classList.remove('hidden'); if (actx) actx.suspend(); if (!useSynth) musicEl.pause(); }
@@ -2224,31 +2423,33 @@ addEventListener('pointerdown', wakeAudio); addEventListener('keydown', wakeAudi
 $('resumeBtn').addEventListener('click', togglePause);
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') togglePause(); });
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
-  pMat.uniforms.uScale.value = innerHeight * DPR * 0.8; pMat.uniforms.uAspect.value = innerWidth / innerHeight;
-});
+addEventListener('resize', layoutViews);
 
 // ---------------------------------------------------------------- loop
 let last = performance.now();
-resetRun();
+resetRun(); syncPadStatus();
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = clamp((now - last) / 1000, 0, 0.033); last = now;
   pollPad();
   if (mode !== 'paused') {
     time += dt;
-    if (mode === 'play' || mode === 'results') update(dt); else menuUpdate(dt);
+    for (const c of activePlayers()) {
+      use(c);
+      if (mode === 'play' || mode === 'results') update(dt); else menuUpdate(dt);
+      updatePlayerWorld(dt);
+      updateHUD();
+    }
+    use(PL[0]);
     updateWorld(dt);
     updateParticles(dt);
-    updateSnow(dt);
-    updateHUD();
+    if (snow.visible) updateSnow(dt);
   }
+  use(PL[0]);
   updateAudio();
   musicTick();
-  pressedSet.clear();
-  composer.render();
+  pressedSet.clear(); for (const st of gpads.values()) st.pressed.clear();
+  renderViews();
 }
 requestAnimationFrame(frame);
 window.__ready = true;

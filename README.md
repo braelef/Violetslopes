@@ -62,6 +62,15 @@ You fly your board through outer space for 24 km toward the Great Central Sun.
 - **Stages.** Low Orbit, The Asteroid Belt, Nebula Drift, The Starfield and The Great Central Sun.
 - **The finish.** At the end of the flight you fly into the Sun, then **YOU WIN**.
 
+## Two players · split screen
+
+Pick **2 Players** on the start screen, or press **Y** on a controller there. Player 1 rides the top half of the screen in violet, and Player 2 rides the bottom half in rose. Both race the same course on any of the three levels.
+
+- **Controllers.** With two controllers, each player gets one, and Player 1 can also use the keyboard. With one controller, Player 1 uses the keyboard and Player 2 uses the controller. Browsers only see a controller after you press a button on it.
+- **Scoring.** Each player has their own score, lives, combo and power-ups. Orbs and power-ups go to whoever reaches them first. Each player can score every hoop and surge pad.
+- **The end.** A player who finishes or runs out of lives waits for the other. When both are done, the higher score wins. The finish bonus counts, so reaching the sun quickly matters.
+- **Shared controls.** Start on any controller pauses the game for both players.
+
 ## Settings
 
 Open **⚙ Settings** from the start screen or the pause screen. Your choices are saved.
