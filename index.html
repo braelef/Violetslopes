@@ -132,6 +132,7 @@
   .set-r .nm small{display:block;font-weight:300;font-size:11.5px;opacity:.62;margin-top:2px}
   .seg{display:inline-flex;border:1px solid rgba(220,170,255,.45);border-radius:18px;overflow:hidden;flex-shrink:0}
   .seg button{font-family:'Outfit';font-weight:700;font-size:12.5px;letter-spacing:.06em;color:#fff;background:transparent;border:none;padding:7px 14px;cursor:pointer;opacity:.6}
+  .padFocus{outline:3px solid #ffd36a!important;outline-offset:3px;box-shadow:0 0 18px rgba(255,200,90,.75)!important}
   .seg button.sel{background:linear-gradient(135deg,#6a12d8,#c040ff);opacity:1}
   .grav{display:flex;align-items:center;gap:10px;flex-shrink:0}
   .grav input{width:150px;accent-color:#b44dff}
@@ -1183,10 +1184,58 @@ function pollPad() {
     if (mode === 'menu' && b[3] && !prev[3]) setPlayers(NP === 2 ? 1 : 2);
     if ((b[11] && !prev[11]) || (b[10] && !prev[10])) cycleCamera();
     if (b[8] && !prev[8]) { if (mode === 'paused') restartFromPause(); else toggleMusic(); }
-    if (mode === 'menu' && b[0] && !prev[0]) startGame();
-    if (mode === 'results' && (b[0] || b[9]) && !(prev[0] || prev[9])) rideAgain();
+    // menus: D-pad or stick moves the highlight, A picks, B goes back
+    if (mode === 'menu' || mode === 'paused' || mode === 'results') {
+      const dir = b[12] || ay < -0.6 ? 'up' : b[13] || ay > 0.6 ? 'down' : b[14] || ax < -0.6 ? 'left' : b[15] || ax > 0.6 ? 'right' : '';
+      if (dir && dir !== st.navDir) padNav(dir);
+      st.navDir = dir;
+      if (b[0] && !prev[0] && !padActivate()) { if (mode === 'menu') startGame(); else if (mode === 'results') rideAgain(); }
+      if (b[1] && !prev[1]) { const back = navList().find(e => e.classList.contains('setBack')); if (back) { back.click(); padNav(''); } }
+    } else st.navDir = '';
+    if (mode === 'results' && b[9] && !prev[9]) rideAgain();
     st.prev = b;
   }
+}
+// ---- controller menu navigation
+let navEl = null;
+function navList() {
+  const ov = [...document.querySelectorAll('.overlay')].find(o => !o.classList.contains('hidden'));
+  if (!ov) return [];
+  return [...ov.querySelectorAll('button, a[href], input[type=range]')].filter(e => !e.disabled && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+}
+function setNav(e) {
+  if (navEl) navEl.classList.remove('padFocus');
+  navEl = e;
+  if (e) { e.classList.add('padFocus'); try { e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) {} }
+}
+function padNav(dir) {
+  const list = navList(); if (!list.length) { setNav(null); return; }
+  if (!navEl || !list.includes(navEl) || !dir) { setNav(list.find(e => ['startBtn', 'resumeBtn', 'againBtn'].includes(e.id)) || list[0]); return; }
+  if (navEl.type === 'range' && (dir === 'left' || dir === 'right')) {
+    const r = navEl, v = clamp(+r.value + (dir === 'right' ? 1 : -1) * +r.step, +r.min, +r.max);
+    r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); return;
+  }
+  const a = navEl.getBoundingClientRect(), cx = a.left + a.width / 2, cy = a.top + a.height / 2, vert = dir === 'up' || dir === 'down';
+  // up/down: go to the nearest row, then the closest item in it; left/right: stay on the same row
+  const c = [];
+  for (const e of list) {
+    if (e === navEl) continue;
+    const q = e.getBoundingClientRect(), x = q.left + q.width / 2 - cx, y = q.top + q.height / 2 - cy;
+    const main = dir === 'up' ? -y : dir === 'down' ? y : dir === 'left' ? -x : x, side = vert ? Math.abs(x) : Math.abs(y);
+    if (main <= 4 || (!vert && side > Math.max(a.height, q.height) * 0.75)) continue;
+    c.push({ e, main, side });
+  }
+  if (!c.length) return;
+  const near = Math.min(...c.map(o => o.main)), row = vert ? c.filter(o => o.main < near + 22) : c;
+  row.sort((p, q) => vert ? p.side - q.side : p.main - q.main);
+  setNav(row[0].e);
+}
+function padActivate() {
+  const list = navList();
+  if (!navEl || !list.includes(navEl) || navEl.type === 'range') return false;
+  const el = navEl; el.click();
+  requestAnimationFrame(() => { const l2 = navList(); if (l2.includes(el)) setNav(el); else padNav(''); });
+  return true;
 }
 // which controller drives which player: 1 player → the first pad (plus keyboard);
 // 2 players → two pads: one each (P1 may also use the keyboard); one pad: P1 keyboard, P2 the pad

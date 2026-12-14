@@ -28,6 +28,7 @@ Three.js r160 loads from the jsDelivr CDN, so you need an internet connection. U
 | Pause · controls · start over (while paused) | P / Esc · Controls button · R | Start · Y · Back/Select |
 | Camera (Chase / Far / Close / High) | C or the 🎥 button | Stick click (R3/L3) |
 | Music on/off · sound effects on/off | N · M (or the 🎵 / 🔊 buttons) | Back/Select (music) |
+| Menus (start, settings, pause, results) | Mouse / touch | D-pad or stick to move the gold highlight, A to choose, B to go back; ← → on the Gravity slider changes it |
 
 ## How it plays
 
